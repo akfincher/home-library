@@ -6,7 +6,7 @@ import urllib.error
 import pytest
 from fastapi.testclient import TestClient
 
-from app import metadata
+from app import db, metadata
 from app.main import create_app
 from conftest import log_in_as_owner
 
@@ -173,8 +173,9 @@ def test_fill_only_fills_blanks(c, web):
 
 def test_fill_missing_walks_the_library_in_batches(c, web):
     web({"openlibrary.org/api/books": OPEN_LIBRARY, "googleapis.com": GOOGLE})
-    ids = [c.post("/api/books", json={"title": f"Book {i}", "isbn": ISBN, "wishlist": True}).json()["id"]
+    ids = [c.post("/api/books", json={"title": f"Book {i}", "isbn": f"978000000000{i}", "wishlist": True}).json()["id"]
            for i in range(7)]
+    db.run("UPDATE books SET isbn=?", (ISBN,))  # the one the pretend sources know (the app refuses repeats)
     c.post("/api/books", json={"title": "No ISBN", "wishlist": True})
     first = c.post("/api/books/fill-missing").json()
     assert (first["checked"], first["filled"], first["done"]) == (5, 5, False)

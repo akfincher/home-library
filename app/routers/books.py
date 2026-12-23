@@ -4,6 +4,7 @@
 import re
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import JSONResponse
 
 from .. import db, metadata, security
 from ..changelog import log, q
@@ -27,7 +28,8 @@ FILLABLE = ["subtitle", "authors", "cover", "description", "publisher", "publish
 SEARCHED = ["title", "subtitle", "authors", "isbn", "series", "subjects", "publisher"]
 # How fields are named in the change history.
 LABELS = {"authors": "author", "spicy": "spice", "ar_level": "AR level", "ar_points": "AR points",
-          "series_index": "number in series", "isbn": "ISBN", "cover": "cover image", "pages": "page count"}
+          "series_index": "number in series", "isbn": "ISBN", "cover": "cover image", "pages": "page count",
+          "copies": "number of copies"}
 # Long fields are described as added / edited / removed rather than quoted.
 LONG = {"review", "description", "subjects", "cover"}
 
@@ -154,6 +156,40 @@ def _isbn_forms(isbn: str) -> set[str]:
     return forms
 
 
+def _plain_isbn(v: str) -> str:
+    return re.sub(r"[^0-9X]", "", (v or "").upper())
+
+
+def _duplicate(is_unlocked: bool, isbn: str = "", title: str = "", authors: str = "", besides: int = 0) -> dict | None:
+    """The book already in this library that a new one would repeat: the same
+    ISBN, or for a book without one, the same title and author. A book on a
+    shelf is preferred over one on the wish list. While the restricted section
+    is locked its books aren't mentioned, so their existence isn't revealed."""
+    clean = metadata.clean_isbn(isbn)
+    title, authors = title.strip().lower(), authors.strip().lower()
+    if not clean and not (title and authors):
+        return None
+    forms = _isbn_forms(clean) if clean else set()
+    for b in db.rows("SELECT id, isbn, title, authors, restricted FROM books WHERE library_id=? AND id!=? "
+                     "ORDER BY wishlist, id", (lib(), besides)):
+        same = (_plain_isbn(b["isbn"]) in forms if clean else
+                (b["title"].strip().lower(), (b["authors"] or "").strip().lower()) == (title, authors))
+        if same and (is_unlocked or not b["restricted"]):
+            return _visible(b["id"], is_unlocked)
+    return None
+
+
+def _refuse(dup: dict) -> JSONResponse:
+    where = _where(dup["shelf_id"], dup["wishlist"])
+    return JSONResponse({"detail": f"{q(dup['title'])} is already in this library, on {where}.", "duplicate": dup}, 409)
+
+
+@router.get("/duplicate")
+def duplicate(isbn: str, is_unlocked: bool = Depends(unlocked)):
+    """Whether a scanned book is already in the library. Only looks here, not online, so it's quick."""
+    return {"duplicate": _duplicate(is_unlocked, isbn)}
+
+
 @router.get("/by-isbn/{isbn}")
 def by_isbn(isbn: str, person_id: int | None = None, shared: bool = False, is_unlocked: bool = Depends(unlocked)):
     """Searching by ISBN (typed or scanned): the books with exactly that ISBN,
@@ -171,8 +207,7 @@ def by_isbn(isbn: str, person_id: int | None = None, shared: bool = False, is_un
     if not is_unlocked:
         sql += " AND b.restricted=0"
     every = db.rows(sql + " ORDER BY b.title COLLATE NOCASE", args)
-    normal = lambda v: re.sub(r"[^0-9X]", "", (v or "").upper())
-    matches = [b for b in every if normal(b["isbn"]) in forms]
+    matches = [b for b in every if _plain_isbn(b["isbn"]) in forms]
     # What the scanned book is: from a copy in the library, or else from the book-details sources.
     found = matches[0] if matches else metadata.lookup(clean)
     editions = []
@@ -191,7 +226,12 @@ def by_isbn(isbn: str, person_id: int | None = None, shared: bool = False, is_un
 
 
 @router.post("")
-def add_book(b: BookIn):
+def add_book(b: BookIn, is_unlocked: bool = Depends(unlocked)):
+    """Adds a book. One that's already in the library is refused with 409 and the
+    book it repeats, so the app can offer to count another copy instead."""
+    dup = _duplicate(is_unlocked, b.isbn, b.title, b.authors)
+    if dup:
+        return _refuse(dup)
     shelf = None if b.wishlist else _shelf(b.shelf_id)
     ensure_person(b.person_id)
     data = b.model_dump()
@@ -219,6 +259,13 @@ def patch_book(bid: int, body: BookPatch, is_unlocked: bool = Depends(unlocked))
     sets = body.model_dump(exclude_unset=True)
     if "title" in sets and not (sets["title"] or "").strip():
         raise HTTPException(400, "Enter a title")
+    if sets.get("copies", 1) is None:
+        del sets["copies"]
+    # Correcting an ISBN can't turn one book into a repeat of another.
+    if metadata.clean_isbn(sets.get("isbn") or "") and _plain_isbn(sets["isbn"]) != _plain_isbn(book["isbn"]):
+        dup = _duplicate(is_unlocked, sets["isbn"], besides=bid)
+        if dup:
+            return _refuse(dup)
     if sets.get("restricted") and not security.pin_is_set():
         raise HTTPException(400, "Set a PIN for the restricted section first (Settings).")
     if "shelf_id" in sets:

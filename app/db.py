@@ -131,6 +131,10 @@ MIGRATIONS = [
     ALTER TABLE users ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0;
     CREATE TABLE reset_requests(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, requested_at REAL NOT NULL);
     """,
+    # 13: how many copies of a book there are, instead of adding it twice.
+    """
+    ALTER TABLE books ADD COLUMN copies INTEGER NOT NULL DEFAULT 1;
+    """,
 ]
 
 

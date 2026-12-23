@@ -29,13 +29,13 @@ COLUMNS = {
     "shelves": ["id", "name", "person_id", "sort"],
     "books": ["id", "isbn", "title", "authors", "cover", "shelf_id", "person_id", "wishlist", "restricted",
               "rating", "spicy", "review", "ar_level", "ar_points", "subtitle", "description", "publisher",
-              "published", "pages", "subjects", "series", "series_index", "language", "position"],
+              "published", "pages", "subjects", "series", "series_index", "language", "position", "copies"],
 }
 READ_COLUMNS = ["book_id", "user_id", "status", "page", "started_on", "finished_on", "updated_at"]
 LOAN_COLUMNS = ["book_id", "borrower", "note", "lent_at", "due", "returned_at"]
 CSV_COLUMNS = ["title", "subtitle", "authors", "series", "series_index", "isbn", "publisher", "published", "pages",
                "subjects", "language", "shelf", "person", "wishlist", "restricted", "rating", "spicy", "ar_level",
-               "ar_points", "review", "description"]
+               "ar_points", "copies", "review", "description"]
 
 
 def _attachment(ext: str) -> dict:

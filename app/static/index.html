@@ -79,10 +79,23 @@ body.gated>*:not(#gate):not(#notice){display:none!important}
 h4{margin:1.25rem 0 .25rem;font-size:1rem}
 .loan{display:inline-block;font-size:.75rem;font-weight:600;color:#fff;background:#b8860b;border-radius:99px;padding:.05rem .5rem;margin-top:.2rem}
 .loan.late{background:var(--hot)}
-#breader,#sreader{border-radius:10px;transition:box-shadow .15s}
-#breader.scan-ok,#sreader.scan-ok{box-shadow:0 0 0 5px #2e9e5b}
-#breader.scan-dup{box-shadow:0 0 0 5px var(--hot)}
-#sreader video{border-radius:10px}
+.cam{position:relative;margin-top:.5rem;border-radius:10px;overflow:hidden;transition:box-shadow .15s}
+.cam.scan-ok{box-shadow:0 0 0 5px #2e9e5b}
+.cam.scan-dup{box-shadow:0 0 0 5px #d32f2f}
+.cam .over{display:none;position:absolute;inset:0;place-items:center;background:#c62828b8;color:#fff;font:800 clamp(1.8rem,10vw,2.6rem)/1 system-ui,sans-serif;letter-spacing:.06em;z-index:3}
+.cam.scan-dup .over{display:grid}
+.dupbadge{display:inline-block;background:#c62828;color:#fff;font:700 .8rem/1 system-ui,sans-serif;letter-spacing:.06em;border-radius:4px;padding:.3rem .5rem}
+.copies{display:inline-block;font-size:.75rem;font-weight:600;color:var(--ink);border:1px solid var(--mut);border-radius:99px;padding:.05rem .5rem;margin-top:.2rem}
+#bcard{position:fixed;inset:0;z-index:10;background:#000b;display:grid;place-items:center;padding:1rem;overflow:hidden}
+#bcard[hidden]{display:none}
+#bcardIn{width:min(100%,340px);background:var(--card);border-radius:16px;padding:1rem;text-align:center;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;box-shadow:0 8px 30px #0008}
+#bcardIn.fling{transition:transform .18s ease-out}
+#bcardIn[data-dir=yes]{box-shadow:0 0 0 5px #2e9e5b}#bcardIn[data-dir=no]{box-shadow:0 0 0 5px #d32f2f}
+#bcardIn .big{position:relative;height:min(42dvh,300px);width:auto;aspect-ratio:2/3;margin:0 auto .75rem;pointer-events:none;overflow:hidden}
+#bcardIn .big img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#bcardIn p{margin:.4rem 0}#bcardIn .row>button{flex:1;white-space:normal}
+.timer{height:5px;border-radius:9px;background:var(--line);overflow:hidden}.timer i{display:block;height:100%;background:var(--acc)}
+.timer.run i{animation:drain 5s linear forwards}@keyframes drain{to{width:0}}
 .qrow{display:flex;gap:.5rem;margin-top:.75rem}.qrow input{flex:1;min-width:0}.qrow button{white-space:nowrap}
 .ed{font-size:.8rem;color:var(--mut);margin:-.25rem 0 .5rem}
 .btnlink{display:inline-flex;align-items:center;min-height:44px;padding:.5rem .9rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none}
@@ -226,13 +239,13 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 
 <dialog id="add" aria-labelledby="addT"><h2 id="addT">Add book</h2>
 <button class="p wide" onclick="scan()" style="margin-top:1rem">📷 Scan barcode</button>
-<button class="wide" onclick="openBulk()" style="margin-top:.5rem">📚 Add several books in a row</button><div id="reader" style="margin-top:.5rem"></div>
+<button class="wide" onclick="openBulk()" style="margin-top:.5rem">📚 Add several books in a row</button><div class="cam" id="cam"><div id="reader"></div><div class="over">DUPLICATE</div></div>
 <label for="isbn">Or type an ISBN, or a title and author</label>
 <div class="row" style="margin:0"><input id="isbn" type="search" enterkeyhint="search" autocomplete="off" oninput="autoFind()" onkeydown="if(event.key==='Enter')findBook()"><button onclick="findBook()">Find</button></div>
 <div id="results" class="results"></div><div id="preview"></div>
 <label for="t">Title</label><input id="t" autocapitalize="words" enterkeyhint="next">
 <label for="a">Author</label><input id="a" autocapitalize="words" enterkeyhint="next">
-<label for="sh">Shelf</label><select id="sh"></select>
+<label for="sh">Shelf</label><select id="sh" onchange="if(dupNow)showDup(dupNow)"></select>
 <label for="ap">Whose book</label><select id="ap"></select>
 <div class="row acts"><button onclick="this.closest('dialog').close()">Cancel</button><button class="p" onclick="saveNew()">Add book</button></div>
 </dialog>
@@ -252,6 +265,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 <div class="two"><div><label for="dse">Series</label><input id="dse" autocapitalize="words"></div><div><label for="dsi">Number in series</label><input id="dsi" type="number" inputmode="decimal" step="0.5" min="0"></div></div>
 <div class="two"><div><label for="dpu">Publisher</label><input id="dpu"></div><div><label for="dpd">Published</label><input id="dpd"></div></div>
 <div class="two"><div><label for="dpg">Pages</label><input id="dpg" type="number" inputmode="numeric" min="1"></div><div><label for="dis">ISBN</label><input id="dis" inputmode="numeric"></div></div>
+<label for="dcp">Number of copies</label><input id="dcp" type="number" inputmode="numeric" min="1" max="999">
 <label for="dsu">Subjects (separate with commas)</label><input id="dsu">
 <label for="dco">Cover image address</label><input id="dco" type="url" inputmode="url">
 <label for="dde">Description</label><textarea id="dde" rows="5"></textarea>
@@ -268,15 +282,16 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 </dialog>
 
 <dialog id="bulk" aria-labelledby="bulkT"><h2 id="bulkT">Add several books</h2>
-<p class="mut">Choose where they go, then scan one book after another. Each one is looked up and added straight away, and the camera stays on for the next.</p>
+<p class="mut">Choose where they go, then scan one book after another. You’ll see each cover: swipe right to add it, or left to reject it and scan again. After 5 seconds it’s added for you.</p>
 <div class="two"><div><label for="bsh">Shelf</label><select id="bsh"></select></div><div><label for="bap">Whose books</label><select id="bap"></select></div></div>
 <button class="p wide" id="bcam" onclick="bulkCamera()" style="margin-top:1rem">📷 Start camera</button>
-<div id="breader" style="margin-top:.5rem"></div>
+<div class="cam" id="bcamw"><div id="breader"></div><div class="over">DUPLICATE</div></div>
 <label for="bisbn">Or type an ISBN (a barcode scanner works too)</label>
 <input id="bisbn" inputmode="numeric" enterkeyhint="go" autocomplete="off" oninput="bulkAuto()" onkeydown="if(event.key==='Enter')bulkAdd(this.value)">
 <p id="bcount" class="mut" role="status" aria-live="polite"></p>
 <ul id="blist" class="groups"></ul>
 <div class="row acts"><span></span><button class="p" onclick="this.closest('dialog').close()">Done</button></div>
+<div id="bcard" hidden><div id="bcardIn" role="group" aria-label="Scanned book" aria-live="polite"></div></div>
 </dialog>
 
 <dialog id="lend" aria-labelledby="lendT"><h2 id="lendT">Lend this book</h2>
@@ -340,7 +355,7 @@ async function api(p,o={}){
   const d=await r.json().catch(()=>({}));
   if(r.status===401&&me){me=null;$('main').innerHTML='';showGate('login')}
   if(r.status===403&&d.detail==='Choose a new password first.'){showGate('change')}
-  if(!r.ok)throw new Error(typeof d.detail==='string'?d.detail:'Something went wrong');
+  if(!r.ok)throw Object.assign(new Error(typeof d.detail==='string'?d.detail:'Something went wrong'),{status:r.status,data:d});
   return d}
 let toastTimer=0;
 function toast(msg,err){const t=$('#toast');t.textContent=msg;t.className='show'+(err?' err':'');t.setAttribute('role',err?'alert':'status');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className='',err?5000:3000)}
@@ -357,12 +372,25 @@ const personKey=()=>'person-'+(me?.library?.id||'');
 const setPerson=v=>{person=v;store.set(personKey(),v);shelf=null;render()};
 const sortTitle=t=>(t||'').trim().replace(/^(the|a|an)\s+/i,'');
 const byTitle=(x,y)=>sortTitle(x.title).localeCompare(sortTitle(y.title),undefined,{sensitivity:'base',numeric:true});
-const SORTS={title:byTitle,author:(x,y)=>x.authors.localeCompare(y.authors)||byTitle(x,y),
+/* The first author's last name, and a book's main genre: the same rules Organize uses. */
+const surname=a=>(a||'').split(',')[0].trim().split(/\s+/).filter(w=>!/^(jr|sr|ii|iii)\.?$/i.test(w)).pop()||'';
+const GENERIC=new Set(['fiction','general','nonfiction','non fiction','literature','novel','novels','books','english fiction','american fiction','fiction in english','large type books']);
+const subjectsOf=b=>(b.subjects||'').split(',').map(s=>s.trim()).filter(Boolean);
+/* Each book goes under the subject it shares with the most other books here. */
+function withGenres(bs){
+  const n={};bs.forEach(b=>new Set(subjectsOf(b).map(s=>s.toLowerCase())).forEach(s=>n[s]=(n[s]||0)+1));
+  return bs.map(b=>{const all=subjectsOf(b),own=all.filter(s=>!GENERIC.has(s.toLowerCase()));
+    return {...b,genre:(own.length?own:all).reduce((a,s)=>!a||n[s.toLowerCase()]>n[a.toLowerCase()]?s:a,'')}})}
+const text=(x,y)=>(!x)-(!y)||(x||'').localeCompare(y||'',undefined,{sensitivity:'base'});  // blanks last
+const highest=k=>(x,y)=>(x[k]==null)-(y[k]==null)||(y[k]??0)-(x[k]??0)||byTitle(x,y);       // not rated last
+const byAuthor=(x,y)=>text(surname(x.authors),surname(y.authors))||text(x.authors,y.authors)||byTitle(x,y);
+const SORTS={title:byTitle,author:byAuthor,genre:(x,y)=>text(x.genre,y.genre)||byAuthor(x,y),
+  rating:highest('rating'),spice:highest('spicy'),
   series:(x,y)=>(!x.series)-(!y.series)||x.series.localeCompare(y.series)||(x.series_index??0)-(y.series_index??0)||byTitle(x,y),
   added:(x,y)=>y.id-x.id,
   custom:(x,y)=>(x.position==null)-(y.position==null)||(x.position??0)-(y.position??0)||byTitle(x,y)};
-const sorted=(a,how=sort)=>[...a].sort(SORTS[how]||byTitle);
-const SORT_NAMES=[['custom','My order'],['title','Title'],['author','Author'],['series','Series'],['added','Newest']];
+const sorted=(a,how=sort)=>(how==='genre'?withGenres(a):[...a]).sort(SORTS[how]||byTitle);
+const SORT_NAMES=[['custom','My order'],['title','Title'],['author','Author’s last name'],['genre','Genre'],['rating','Rating (highest first)'],['spice','Spice (hottest first)'],['series','Series'],['added','Newest']];
 const seriesText=b=>b.series?b.series+(b.series_index!=null?' #'+b.series_index:''):'';
 function infoHtml(b){
   const facts=[b.publisher,b.published,b.pages?b.pages+' pages':''].filter(Boolean).join(' · ');
@@ -377,7 +405,7 @@ const spice=b=>b.spicy==null?'':b.spicy?`<span class="hot" aria-label="spice ${b
 function card(b,showShelf){
   const img=b.cover?`<img src="${esc(b.cover)}" alt="" loading="lazy">`:`<div class="ph">${esc(b.title)}</div>`;
   const mv=arranging?`<span class="mv"><button type="button" aria-label="Move ${esc(b.title)} left" onclick="moveCard(this,-1)">◀</button><button type="button" aria-label="Move ${esc(b.title)} right" onclick="moveCard(this,1)">▶</button></span>`:'';
-  return `<div class="book" data-id="${b.id}" role="button" tabindex="0" onclick="if(!arranging)edit(${b.id})" onkeydown="if(event.key==='Enter'&&!arranging)edit(${b.id})">${mv}${img}<b>${esc(b.title)}</b>${b.restricted?' 🔒':''}<br>${esc(b.authors)}${b.series?'<br><span class="mut">'+esc(seriesText(b))+'</span>':''}${stars(b)?'<br>'+stars(b):''}${spice(b)?'<br>'+spice(b):''}${showShelf&&b.shelf?'<br><i>'+esc(b.shelf)+'</i>':''}${!person&&b.person?'<br><span class="mut">'+esc(b.person)+'</span>':''}${b.on_loan_to?`<br><span class="loan${overdue(b.loan_due)?' late':''}">On loan · ${esc(b.on_loan_to)}</span>`:''}</div>`}
+  return `<div class="book" data-id="${b.id}" role="button" tabindex="0" onclick="if(!arranging)edit(${b.id})" onkeydown="if(event.key==='Enter'&&!arranging)edit(${b.id})">${mv}${img}<b>${esc(b.title)}</b>${b.restricted?' 🔒':''}<br>${esc(b.authors)}${b.series?'<br><span class="mut">'+esc(seriesText(b))+'</span>':''}${b.genre!=null?`<br><i class="mut">${esc(b.genre||'No genre')}</i>`:''}${b.copies>1?`<br><span class="copies">${b.copies} copies</span>`:''}${stars(b)?'<br>'+stars(b):''}${spice(b)?'<br>'+spice(b):''}${showShelf&&b.shelf?'<br><i>'+esc(b.shelf)+'</i>':''}${!person&&b.person?'<br><span class="mut">'+esc(b.person)+'</span>':''}${b.on_loan_to?`<br><span class="loan${overdue(b.loan_due)?' late':''}">On loan · ${esc(b.on_loan_to)}</span>`:''}</div>`}
 async function render(){
   if(searchScanner)stopSearchScan();  // leaving (or redrawing) Search turns its camera off
   document.body.classList.toggle('is-arranging',arranging);
@@ -411,7 +439,7 @@ async function render(){
     const bs=sorted(await api('/books?shelf_id='+shelf+pq('&')+(person?'&shared=true':'')),s.sort);
     const head=arranging
       ?`<div class="arrbar"><button onclick="arranging=false;render()">Cancel</button><button class="p" onclick="saveOrder(${s.id})">Done</button></div><p class="note tip">Drag the books into the same order as your real shelf, left to right, then tap Done. You can also use the arrows.</p>`
-      :`<div class="row"><button onclick="shelf=null;render()">‹ Shelves</button><span class="edit-only" style="display:flex;gap:.5rem"><select aria-label="Sort by" onchange="setShelfSort(${s.id},this.value)" style="width:auto">${SORT_NAMES.map(([v,l])=>`<option value="${v}" ${v===s.sort?'selected':''}>${l}</option>`).join('')}</select><button onclick="openShelf(${s.id})">Edit</button></span></div>`;
+      :`<div class="row"><button onclick="shelf=null;render()">‹ Shelves</button><span class="edit-only" style="display:flex;gap:.5rem"><select aria-label="Sort by" onchange="setShelfSort(${s.id},this.value)" style="width:auto;max-width:11rem">${SORT_NAMES.map(([v,l])=>`<option value="${v}" ${v===s.sort?'selected':''}>${l}</option>`).join('')}</select><button onclick="openShelf(${s.id})">Edit</button></span></div>`;
     m.innerHTML=head+`<h2>${esc(s.name)}${s.person?`<span class="tag">${esc(s.person)}</span>`:''}</h2><div class="shelf${arranging?' arranging':''}" id="shelfBooks">${bs.map(b=>card(b)).join('')||'<p>This shelf is empty. Tap Add book.</p>'}</div>${!arranging&&bs.length>1?'<button class="edit-only" onclick="arranging=true;render()">↔ Arrange to match my shelf</button>':''}`;
     if(arranging){scrollTo(0,0);enableDrag()}
     return}
@@ -419,7 +447,7 @@ async function render(){
     const bs=sorted(await api('/books?wishlist=1'+pq('&')));
     m.innerHTML=`<h2>Wish list</h2><div class="shelf">${bs.map(b=>card(b)).join('')||'<p>Nothing on the wish list yet.</p>'}</div>`;return}
   if(tab==='settings')return await renderSettings(m);
-  m.innerHTML=`<h2>Search</h2><div class="qrow"><input id="q" type="search" enterkeyhint="search" aria-label="Search your library" placeholder="Title, author, series, subject or ISBN" oninput="clearTimeout(findTimer);findTimer=setTimeout(find,250)" value="${esc(lastQ)}"><button id="sscan" onclick="searchScan()" aria-label="Scan a barcode to search">📷 Scan</button></div><div id="sreader" style="margin-top:.5rem"></div><div id="res"></div>`;find()
+  m.innerHTML=`<h2>Search</h2><div class="qrow"><input id="q" type="search" enterkeyhint="search" aria-label="Search your library" placeholder="Title, author, series, subject or ISBN" oninput="clearTimeout(findTimer);findTimer=setTimeout(find,250)" value="${esc(lastQ)}"><button id="sscan" onclick="searchScan()" aria-label="Scan a barcode to search">📷 Scan</button></div><div class="cam" id="scamw"><div id="sreader"></div></div><div id="res"></div>`;find()
   }catch(e){fail(e)}}
 async function find(){
   const q=$('#q');if(!q)return;lastQ=q.value.trim();
@@ -458,12 +486,12 @@ function addScanned(isbn){openAdd();$('#isbn').value=isbn;lastAuto=isbn;lookup(i
 async function stopSearchScan(){const s=searchScanner;searchScanner=null;const r=$('#sreader');if(r)r.innerHTML='';if($('#sscan'))$('#sscan').textContent='📷 Scan';if(s){try{await s.stop()}catch(e){}}}
 async function searchScan(){
   if(searchScanner)return stopSearchScan();
-  try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(e){}  // a tap lets the chime play
+  wakeAudio();const read=steady();let done=false;
   try{
     await loadScanner();searchScanner=new Html5Qrcode('sreader');$('#sscan').textContent='⏹ Stop';
-    await searchScanner.start({facingMode:'environment'},{fps:10,qrbox:{width:250,height:120},formatsToSupport:[Html5QrcodeSupportedFormats.EAN_13]},t=>{
-      const isbn=isbnOf(t);if(!isbn||!validIsbn(isbn)||!searchScanner)return;
-      navigator.vibrate?.(60);chime();const r=$('#sreader');r.classList.add('scan-ok');setTimeout(()=>r.classList.remove('scan-ok'),700);
+    await searchScanner.start({facingMode:'environment'},CAMERA(),t=>{
+      const isbn=read(t);if(!isbn||done||!searchScanner)return;done=true;
+      navigator.vibrate?.(60);chime();flashCam('scamw','ok',700);
       setTimeout(stopSearchScan,350);$('#q').value=isbn;find()})
   }catch(e){searchScanner=null;$('#sreader').innerHTML='';$('#sscan').textContent='📷 Scan';toast('The camera could not start. Scanning needs HTTPS and camera permission. You can type the ISBN instead.',true)}}
 
@@ -730,7 +758,7 @@ function delShelf(){if(confirm('Delete this shelf?'))api('/shelves/'+editingShel
 const defaultShelf=()=>shelf||(tab==='wish'?'w':(shelves.find(s=>s.name.toLowerCase()==='main')||shelves[0]||{}).id||'');
 function openAdd(){
   lastAuto='';$('#sh').innerHTML=opts(defaultShelf());$('#ap').innerHTML=personOpts(person,'Nobody in particular');
-  ['isbn','t','a'].forEach(i=>$('#'+i).value='');found={};results=[];$('#results').innerHTML=$('#preview').innerHTML='';$('#add').showModal()}
+  ['isbn','t','a'].forEach(i=>$('#'+i).value='');found={};results=[];dupNow=null;$('#results').innerHTML=$('#preview').innerHTML='';$('#add').showModal()}
 const isbnOf=v=>{const d=String(v||'').replace(/[^\dXx]/g,'');return /^[\d\s-]+[\dXx]?$/.test(String(v).trim())&&(d.length===10||d.length===13)?d:''};
 /* True only for a complete ISBN whose check digit is right, so half-typed numbers aren't looked up. */
 function validIsbn(d){
@@ -750,35 +778,74 @@ async function findBook(){
   }catch(e){$('#results').innerHTML='';fail(e)}}
 async function pick(i){
   let r=results[i];
+  if(r.isbn){const dup=await findDup(r.isbn).catch(()=>null);if(dup)return showDup(dup)}
   // A search result is a summary; with an ISBN, fetch the full details.
   if(r.isbn){try{const full=await api('/lookup/'+encodeURIComponent(r.isbn));r={...r,...Object.fromEntries(Object.entries(full).filter(([k,v])=>v))}}catch(e){}}
   applyFound(r)}
-function applyFound(d){found=d;$('#results').innerHTML='';$('#t').value=d.title||'';$('#a').value=d.authors||'';$('#preview').innerHTML=infoHtml(d)}
+function applyFound(d){found=d;dupNow=null;$('#results').innerHTML='';$('#t').value=d.title||'';$('#a').value=d.authors||'';$('#preview').innerHTML=infoHtml(d)}
 async function lookup(v){
+  dupNow=null;
+  try{const dup=await findDup(isbnOf(v));if(dup)return showDup(dup)}catch(e){return fail(e)}
   try{const d=await api('/lookup/'+encodeURIComponent(v));applyFound(d);toast('Found: '+d.title)}
   catch(e){found={isbn:isbnOf(v)};
     const msg=e.message.startsWith('No match found')?e.message+' You can tap Find with the title and author instead, or type the details below.':e.message;
     $('#preview').innerHTML=`<p class="note">${esc(msg)}</p>`}}
 async function stopScan(){const s=scanner;scanner=null;$('#reader').innerHTML='';if(s){try{await s.stop()}catch(e){}}}
+/* A barcode counts once the camera has read the same valid book number twice in a
+   row, which weeds out most misreads (and price or shop barcodes). */
+const steady=()=>{let last='',n=0;return t=>{const d=isbnOf(t);if(!/^97[89]/.test(d)||!validIsbn(d))return '';n=d===last?n+1:1;last=d;return n>1?d:''}};
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const CAMERA=()=>({fps:10,qrbox:{width:250,height:120},formatsToSupport:[Html5QrcodeSupportedFormats.EAN_13]});
+const wakeAudio=()=>{try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(e){}};
 async function scan(){
   if(scanner)return stopScan();
+  wakeAudio();const read=steady();let done=false;
   try{
-    if(!window.Html5Qrcode)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';s.onload=ok;s.onerror=no;document.head.append(s)});
-    scanner=new Html5Qrcode('reader');
-    await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:250,height:120},formatsToSupport:[Html5QrcodeSupportedFormats.EAN_13]},async t=>{await stopScan();navigator.vibrate?.(60);$('#isbn').value=t;lastAuto=isbnOf(t);lookup(t)})
+    await loadScanner();scanner=new Html5Qrcode('reader');
+    await scanner.start({facingMode:'environment'},CAMERA(),async t=>{
+      const isbn=read(t);if(!isbn||done)return;done=true;
+      $('#isbn').value=isbn;lastAuto=isbn;
+      const dup=await findDup(isbn).catch(()=>null);
+      if(dup){dupAlert('cam',dupWord(dup,destOf('#sh','#ap')));await wait(DUP_MS)}else{navigator.vibrate?.(60);chime();flashCam('cam','ok');await wait(350)}
+      await stopScan();if(!$('#add').open)return;
+      dup?showDup(dup):lookup(isbn)})
   }catch(e){scanner=null;$('#reader').innerHTML='';toast('The camera could not start. Scanning needs HTTPS and camera permission. You can type the ISBN instead.',true)}}
+/* Duplicates: a book already in the library is never added twice. Instead the app
+   offers to note another copy, or to move it off the wish list. */
+let dupNow=null;
+const DUP_MS=1400;
+const findDup=async isbn=>isbn?(await api('/books/duplicate?isbn='+encodeURIComponent(isbn))).duplicate:null;
+const dupWord=(b,to)=>b.wishlist&&!to.wish?'WISH LIST':'DUPLICATE';
+function dupAlert(cam,word){$(`#${cam} .over`).textContent=word;navigator.vibrate?.([80,60,80]);chime([[330,0],[247,.12]]);flashCam(cam,'dup',DUP_MS)}
+const destOf=(sh,who)=>{const v=$(sh).value;return {wish:v==='w',shelf_id:v==='w'?null:+v,name:shelves.find(s=>s.id==v)?.name||'the shelf',person_id:num($(who).value)}};
+function dupOffer(b,to){
+  const save=body=>api('/books/'+b.id,{method:'PATCH',body}),on=b.wishlist?'on your wish list':`in your library${b.shelf?`, on “${b.shelf}”`:''}`;
+  if(to.wish)return {text:`is already ${on}, so it wasn’t added.`,no:'OK'};
+  if(b.wishlist)return {text:`is on your wish list. If you have it now, move it to “${to.name}”.`,yes:'Move it',no:'Leave it',done:`Moved from your wish list to “${to.name}”`,
+    run:()=>save({wishlist:false,shelf_id:to.shelf_id,...(to.person_id?{person_id:to.person_id}:{})}),undo:()=>save({wishlist:true,shelf_id:null,person_id:b.person_id})};
+  const had=b.copies||1,n=had+1;
+  return {text:`is already ${on}. Add a note that you have ${n} copies, in case you want to give one away?`,yes:`Note ${n} copies`,no:'No thanks',done:`Noted: ${n} copies`,
+    run:()=>save({copies:n}),undo:()=>save({copies:had})}}
+function showDup(b){
+  dupNow=b;found={};const o=dupOffer(b,destOf('#sh','#ap'));$('#results').innerHTML='';
+  $('#preview').innerHTML=`<div class="note"><span class="dupbadge">${dupWord(b,destOf('#sh','#ap'))}</span>${infoHtml(b)}<p style="margin:.5rem 0"><b>${esc(b.title)}</b> ${esc(o.text)}</p><div class="row wrap" style="margin:0">${o.yes?`<button class="p" onclick="dupYes()">${esc(o.yes)}</button>`:''}<button onclick="dupNo()">${esc(o.no)}</button></div></div>`;
+  $('#preview').scrollIntoView({block:'nearest'})}
+async function dupYes(){
+  const o=dupOffer(dupNow,destOf('#sh','#ap'));
+  try{await o.run();$('#add').close();toast(o.done);render()}catch(e){fail(e)}}
+function dupNo(){dupNow=null;lastAuto='';$('#preview').innerHTML='';['isbn','t','a'].forEach(i=>$('#'+i).value='')}
 $('#add').addEventListener('close',stopScan);
-let bulkScanner=null,bulkBusy=false,bulkSeen=new Map(),bulkAdded=0,bulkT=0,audio=null;
-let flashT=0;
-function flashScan(kind){const r=$('#breader');r.classList.remove('scan-ok','scan-dup');void r.offsetWidth;r.classList.add('scan-'+kind);
-  clearTimeout(flashT);flashT=setTimeout(()=>r.classList.remove('scan-'+kind),1200)}
-/* A soft, short two-note chime for a good scan. The sound needs a tap to start
-   (browser rule), which opening "Add several books" provides. */
-function chime(){
+let bulkScanner=null,bulkBusy=false,bulkNow='',bulkSeen=new Map(),bulkAdded=0,bulkChanged=false,bulkT=0,bulkDecide=null,audio=null;
+const flashT={};
+function flashCam(id,kind,ms=1200){const r=$('#'+id);if(!r)return;r.classList.remove('scan-ok','scan-dup');void r.offsetWidth;r.classList.add('scan-'+kind);
+  clearTimeout(flashT[id]);flashT[id]=setTimeout(()=>r.classList.remove('scan-'+kind),ms)}
+/* A soft, short two-note chime for a good scan (rising), or a duplicate (low and
+   falling). The sound needs a tap to start (browser rule); opening a scanner provides it. */
+function chime(notes=[[784,0],[1047,.09]]){
   try{
     audio=audio||new (window.AudioContext||window.webkitAudioContext)();
     const t=audio.currentTime;
-    [[784,0],[1047,.09]].forEach(([f,at])=>{const o=audio.createOscillator(),g=audio.createGain();
+    notes.forEach(([f,at])=>{const o=audio.createOscillator(),g=audio.createGain();
       o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0,t+at);g.gain.linearRampToValueAtTime(.06,t+at+.015);
       g.gain.exponentialRampToValueAtTime(.0001,t+at+.22);o.connect(g).connect(audio.destination);o.start(t+at);o.stop(t+at+.25)})
   }catch(e){}}
@@ -786,38 +853,91 @@ const loadScanner=()=>window.Html5Qrcode?Promise.resolve():new Promise((ok,no)=>
 function openBulk(){
   const sh=$('#sh').value,ap=$('#ap').value;$('#add').close();
   $('#bsh').innerHTML=opts(sh);$('#bsh').value=sh;$('#bap').innerHTML=personOpts(ap,'Nobody in particular');
-  $('#blist').innerHTML=$('#bcount').textContent='';$('#bisbn').value='';bulkAdded=0;bulkSeen=new Map();
-  try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(e){}
+  $('#blist').innerHTML=$('#bcount').textContent='';$('#bisbn').value='';bulkAdded=0;bulkChanged=false;bulkSeen=new Map();wakeAudio();
   $('#bulk').showModal();
   if(isSecureContext)bulkCamera();else $('#bisbn').focus()}
 async function bulkCamera(){
   if(bulkScanner)return stopBulkCam();
   try{
-    await loadScanner();bulkScanner=new Html5Qrcode('breader');
-    await bulkScanner.start({facingMode:'environment'},{fps:10,qrbox:{width:250,height:120},formatsToSupport:[Html5QrcodeSupportedFormats.EAN_13]},t=>bulkAdd(t));
+    await loadScanner();const read=steady();bulkScanner=new Html5Qrcode('breader');
+    await bulkScanner.start({facingMode:'environment'},CAMERA(),t=>{const d=read(t);if(d)bulkSee(d)});
     $('#bcam').textContent='⏹ Stop camera'
   }catch(e){bulkScanner=null;$('#breader').innerHTML='';toast('The camera could not start. Scanning needs HTTPS and camera permission. You can type ISBNs instead.',true)}}
 async function stopBulkCam(){const s=bulkScanner;bulkScanner=null;$('#breader').innerHTML='';$('#bcam').textContent='📷 Start camera';if(s){try{await s.stop()}catch(e){}}}
-$('#bulk').addEventListener('close',()=>{stopBulkCam();if(bulkAdded)render()});
+$('#bulk').addEventListener('close',()=>{bulkDecide?.('cancel');stopBulkCam();if(bulkAdded||bulkChanged)render()});
 function bulkAuto(){clearTimeout(bulkT);const d=isbnOf($('#bisbn').value);if(d&&validIsbn(d))bulkT=setTimeout(()=>bulkAdd(d),250)}
 const bulkCountText=()=>{$('#bcount').textContent=bulkAdded?`${bulkAdded} book${bulkAdded===1?'':'s'} added`:''};
-async function bulkAdd(raw){
-  const isbn=isbnOf(raw);if(!isbn)return toast('That isn’t an ISBN',true);
+/* What the camera sees. A book that was just dealt with is ignored for as long as it
+   stays in view; one that was rejected can be read again after a moment. */
+function bulkSee(isbn){
+  const now=Date.now(),s=bulkSeen.get(isbn);
   if(bulkBusy)return;
-  // Each ISBN only once per batch (the camera keeps seeing a barcode while it's in view).
-  if(bulkSeen.has(isbn)){$('#bisbn').value='';flashScan('dup');const n=Date.now();if(n-(bulkSeen.get(isbn)||0)>4000){toast('Already scanned in this batch');bulkSeen.set(isbn,n)}return}
-  bulkBusy=true;bulkSeen.set(isbn,Date.now());$('#bisbn').value='';navigator.vibrate?.(60);chime();flashScan('ok');
-  const li=document.createElement('li');li.innerHTML=`<span class="mut">Looking up ${isbn}…</span>`;$('#blist').prepend(li);
+  if(s&&now<s.until){if(s.hold)s.until=now+2500;return}
+  bulkAdd(isbn,true)}
+const bigCover=b=>`<div class="ph big">${esc(b.title||'No cover')}${b.cover?`<img src="${esc(b.cover)}" alt="" draggable="false">`:''}</div>`;  // the title shows until the cover loads
+/* Shows a card to swipe: right is yes, left is no. The buttons do the same. With
+   auto, no answer in 5 seconds means yes; the clock waits while a finger is on the card. */
+const AUTO_MS=5000;
+function decide(html,{yes,no,auto}){
+  return new Promise(res=>{
+    const w=$('#bcard'),c=$('#bcardIn');let t=0,x0=null,dx=0,over=false,armed=false;
+    c.className='';c.style.transform='';delete c.dataset.dir;
+    c.innerHTML=html+(auto?'<div class="timer"><i></i></div><p class="mut">Adds itself in 5 seconds</p>':'')
+      +`<div class="row" style="margin-bottom:0"><button type="button" id="bno">${yes?'← ':''}${esc(no)}</button>${yes?`<button type="button" class="p" id="byes">${esc(yes)} →</button>`:''}</div>`;
+    const bar=c.querySelector('.timer');
+    const stop=()=>{clearTimeout(t);bar?.classList.remove('run')};
+    const arm=()=>{if(!auto||over)return;armed=true;stop();void bar.offsetWidth;bar.classList.add('run');t=setTimeout(()=>end('yes'),AUTO_MS)};
+    const end=v=>{if(over)return;over=true;stop();bulkDecide=null;c.onpointerdown=c.onpointermove=c.onpointerup=c.onpointercancel=null;
+      const close=()=>{w.hidden=true;c.innerHTML='';res(v)};
+      if(v==='cancel')return close();
+      c.classList.add('fling');c.style.transform=`translateX(${v==='yes'?130:-130}%) rotate(${v==='yes'?12:-12}deg)`;setTimeout(close,180)};
+    const back=()=>{x0=null;dx=0;delete c.dataset.dir;c.classList.add('fling');c.style.transform='';arm()};
+    c.onpointerdown=e=>{if(e.target.closest('button'))return;x0=e.clientX;dx=0;stop();c.classList.remove('fling');try{c.setPointerCapture(e.pointerId)}catch(_){}};
+    c.onpointermove=e=>{if(x0==null)return;dx=e.clientX-x0;c.style.transform=`translateX(${dx}px) rotate(${dx/25}deg)`;
+      if(Math.abs(dx)>30)c.dataset.dir=dx>0&&yes?'yes':'no';else delete c.dataset.dir};
+    c.onpointerup=()=>{if(x0==null)return;if(Math.abs(dx)>80)end(dx>0&&yes?'yes':'no');else back()};
+    c.onpointercancel=()=>{if(x0!=null)back()};
+    $('#bno').onclick=()=>end('no');if(yes)$('#byes').onclick=()=>end('yes');
+    bulkDecide=end;end.auto=!!auto;w.hidden=false;
+    if(document.activeElement!==$('#bisbn'))$(yes?'#byes':'#bno').focus();
+    // The 5 seconds start once the cover can be seen.
+    const img=c.querySelector('.big img'),go=()=>{if(!armed&&x0==null)arm()};
+    if(img)img.onerror=()=>{img.remove();go()};
+    if(img&&!img.complete){img.onload=go;setTimeout(go,2000)}else go()})}
+function bulkRow(html,undo){const li=document.createElement('li');li.innerHTML=`<div class="row" style="margin:0"><span>${html}</span></div>`;
+  if(undo){const b=document.createElement('button');b.className='danger';b.textContent='Undo';b.onclick=async()=>{try{await undo();li.remove()}catch(e){fail(e)}};li.firstChild.append(b)}
+  $('#blist').prepend(li)}
+async function bulkDup(b,to){
+  dupAlert('bcamw',dupWord(b,to));if(bulkScanner)await wait(DUP_MS);
+  if(!$('#bulk').open)return;
+  const o=dupOffer(b,to);
+  if(await decide(`<p><span class="dupbadge">${dupWord(b,to)}</span></p>${bigCover(b)}<p><b>${esc(b.title)}</b> ${esc(o.text)}</p>`,o)!=='yes')return;
+  await o.run();bulkChanged=true;bulkRow(`<b style="font-weight:600">${esc(b.title)}</b><br><span class="mut">${esc(o.done)}</span>`,o.undo)}
+async function bulkAdd(raw,cam){
+  clearTimeout(bulkT);const isbn=isbnOf(raw);if(!isbn)return toast('That isn’t an ISBN',true);
+  // With a hand-held barcode scanner, scanning the next book accepts the one on screen.
+  if(bulkBusy){if(!cam&&isbn!==bulkNow&&bulkDecide?.auto)bulkDecide('yes');return}
+  bulkBusy=true;bulkNow=isbn;$('#bisbn').value='';let rejected=false;
+  const li=document.createElement('li');li.innerHTML=`<span class="mut">Looking up ${isbn}…</span>`;
   try{
-    let d=null;try{d=await api('/lookup/'+isbn)}catch(e){}
-    const v=$('#bsh').value,w=v==='w';
-    const body={title:d?.title||`ISBN ${isbn}`,authors:d?.authors||'',isbn:d?.isbn||isbn,cover:d?.cover||'',wishlist:w,shelf_id:w?null:+v,person_id:num($('#bap').value)};
+    const to=destOf('#bsh','#bap'),dup=await findDup(isbn);
+    if(dup)return await bulkDup(dup,to);
+    navigator.vibrate?.(60);chime();flashCam('bcamw','ok');$('#blist').prepend(li);
+    let d=null;try{d=await api('/lookup/'+isbn)}catch(e){if(e.status!==404)throw e}
+    if(!$('#bulk').open)return li.remove();
+    const said=await decide(d?`${bigCover(d)}<p><b>${esc(d.title)}</b><br><span class="mut">${esc(d.authors)}</span></p><p class="mut">ISBN ${isbn}</p>`
+      :`<p><b>No book found</b></p><p>Nothing matches ISBN ${isbn}, so the barcode may have been misread. Reject it and scan again, or add it with just its ISBN and fix it later.</p>`,
+      {yes:d?'Add':'Add anyway',no:'Reject',auto:!!d});
+    if(said!=='yes'){rejected=true;return li.remove()}
+    const body={title:d?.title||`ISBN ${isbn}`,authors:d?.authors||'',isbn:d?.isbn||isbn,cover:d?.cover||'',wishlist:to.wish,shelf_id:to.shelf_id,person_id:to.person_id};
     if(d)EXTRA.forEach(k=>{if(d[k]!=null&&d[k]!=='')body[k]=d[k]});
     const {id}=await api('/books',{method:'POST',body});bulkAdded++;bulkCountText();li.dataset.isbn=isbn;
-    li.innerHTML=`<div class="row" style="margin:0"><span><b style="font-weight:600">${esc(body.title)}</b>${d?`<br><span class="mut">${esc(body.authors)}</span>`:'<br><span class="hot">Not found, so it was added with just its ISBN. Fix it later in Edit book details.</span>'}</span><button class="danger" onclick="bulkUndo(${id},this)">Undo</button></div>`
-  }catch(e){li.innerHTML=`<span class="hot">${esc(e.message)}</span>`;bulkSeen.delete(isbn)}
-  finally{bulkBusy=false}}
-async function bulkUndo(id,btn){try{await api('/books/'+id,{method:'DELETE'});const li=btn.closest('li');bulkSeen.delete(li.dataset.isbn);li.remove();bulkAdded--;bulkCountText()}catch(e){fail(e)}}
+    li.innerHTML=`<div class="row" style="margin:0"><span><b style="font-weight:600">${esc(body.title)}</b><br>${d?`<span class="mut">${esc(body.authors)}</span>`:'<span class="hot">Added with just its ISBN. Fix it later in Edit book details.</span>'}</span><button class="danger" onclick="bulkUndo(${id},this)">Undo</button></div>`
+  }catch(e){rejected=true;li.innerHTML=`<span class="hot">${esc(e.message)}</span>`;$('#blist').prepend(li)}
+  finally{
+    bulkSeen.set(isbn,{until:Date.now()+(rejected?1500:2500),hold:!rejected});bulkBusy=false;bulkNow='';
+    if($('#bulk').open)bulkAuto()}}  // a number that arrived meanwhile
+async function bulkUndo(id,btn){try{await api('/books/'+id,{method:'DELETE'});const li=btn.closest('li');bulkSeen.delete(li.dataset.isbn);li.remove();bulkAdded--;bulkChanged=true;bulkCountText()}catch(e){fail(e)}}
 const EXTRA=['subtitle','description','publisher','published','pages','subjects','series','series_index','language'];
 function saveNew(){
   const v=$('#sh').value,w=v==='w';
@@ -825,10 +945,10 @@ function saveNew(){
   if(!w&&!v)return toast('Create a shelf first, or choose Wish list',true);
   const body={title:$('#t').value,authors:$('#a').value,isbn:found.isbn||isbnOf($('#isbn').value),cover:found.cover||'',wishlist:w,shelf_id:w?null:+v,person_id:num($('#ap').value)};
   EXTRA.forEach(k=>{if(found[k]!=null&&found[k]!=='')body[k]=found[k]});
-  api('/books',{method:'POST',body}).then(()=>{$('#add').close();toast('Added '+$('#t').value.trim());render()},fail)}
+  api('/books',{method:'POST',body}).then(()=>{$('#add').close();toast('Added '+$('#t').value.trim());render()},e=>e.data?.duplicate?showDup(e.data.duplicate):fail(e))}
 /* The "Edit book details" fields, by input id. */
-const DETAILS={drt:'rating',dsp:'spicy',dt:'title',dst:'subtitle',da:'authors',dse:'series',dsi:'series_index',dpu:'publisher',dpd:'published',dpg:'pages',dis:'isbn',dsu:'subjects',dco:'cover',dde:'description'};
-const NUMERIC=['series_index','pages','rating','spicy'];
+const DETAILS={drt:'rating',dsp:'spicy',dt:'title',dst:'subtitle',da:'authors',dse:'series',dsi:'series_index',dpu:'publisher',dpd:'published',dpg:'pages',dis:'isbn',dcp:'copies',dsu:'subjects',dco:'cover',dde:'description'};
+const NUMERIC=['copies','series_index','pages','rating','spicy'];
 async function edit(id,keepOpen){
   try{const b=await api('/books/'+id);editing=b;
     const tags=b.subjects?`<div class="tags">${b.subjects.split(',').map(s=>s.trim()).filter(Boolean).map(s=>`<span class="tag">${esc(s)}</span>`).join('')}</div>`:'';
@@ -836,7 +956,7 @@ async function edit(id,keepOpen){
     const loan=b.on_loan_to?`<div class="note${overdue(b.loan_due)?'':' tip'}" style="margin:.5rem 0"><b>On loan to ${esc(b.on_loan_to)}</b> since ${day(b.loan_since)}${b.loan_due?` · ${overdue(b.loan_due)?'was due':'due'} ${dueText(b.loan_due)}`:''}<div class="row" style="margin:.5rem 0 0"><span></span><button class="p edit-only" onclick="returnBook()">✓ It’s back</button></div></div>`
       :`<button class="edit-only" onclick="openLend()" style="margin:.5rem 0">📤 Lend this book</button>`;
     const review=b.review?`<blockquote style="margin:.5rem 0;padding:.4rem .8rem;border-left:3px solid var(--line);white-space:pre-line">${esc(b.review)}</blockquote>`:'';
-    $('#einfo').innerHTML=infoHtml(b)+loan+readingBlock(b)+review+`<p style="margin:.25rem 0">${rated||'<span class="mut">Not rated yet</span>'} <span class="mut edit-only">· change in Edit book details</span></p>`+tags+(b.description?`<p class="desc" title="Tap to show all" onclick="this.classList.toggle('open')">${esc(b.description)}</p>`:'');
+    $('#einfo').innerHTML=infoHtml(b)+(b.copies>1?`<p class="note tip" style="margin:.5rem 0">You have <b>${b.copies} copies</b> of this book, so you could give ${b.copies>2?'some':'one'} away.</p>`:'')+loan+readingBlock(b)+review+`<p style="margin:.25rem 0">${rated||'<span class="mut">Not rated yet</span>'} <span class="mut edit-only">· change in Edit book details</span></p>`+tags+(b.description?`<p class="desc" title="Tap to show all" onclick="this.classList.toggle('open')">${esc(b.description)}</p>`:'');
     $('#esh').innerHTML=opts(b.wishlist?'w':b.shelf_id);$('#epp').innerHTML=personOpts(b.person_id,'Nobody in particular');
     $('#ev').value=b.review;
     $('#el').value=b.ar_level??'';$('#ep').value=b.ar_points??'';$('#ex').checked=!!b.restricted;

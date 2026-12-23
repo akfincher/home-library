@@ -65,7 +65,7 @@ def update_shelf(sid: int, b: ShelfIn):
     return {"ok": True}
 
 
-SORT_NAMES = {"custom": "my order", "added": "newest"}
+SORT_NAMES = {"custom": "my order", "added": "newest", "author": "author's last name", "spice": "spice rating"}
 
 
 @router.put("/{sid}/sort")

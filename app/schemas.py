@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 # "custom" is the order the books were arranged in by hand, to match the real shelf.
-SortName = Literal["title", "author", "series", "added", "custom"]
+SortName = Literal["title", "author", "series", "genre", "rating", "spice", "added", "custom"]
 RuleName = Literal["genre", "author", "series", "level", "person"]
 
 
@@ -80,3 +80,4 @@ class BookPatch(BaseModel):
     series: str | None = Field(None, max_length=300)
     series_index: float | None = Field(None, ge=0, le=10000)
     language: str | None = Field(None, max_length=20)
+    copies: int | None = Field(None, ge=1, le=999)
